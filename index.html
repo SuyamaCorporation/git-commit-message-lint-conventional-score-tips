@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gitコミットメッセージlint</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-50 min-h-screen">
+
+<div class="max-w-4xl mx-auto px-4 py-6">
+  <!-- Header -->
+  <div class="mb-6">
+    <h1 class="text-2xl font-bold text-gray-900">Gitコミットメッセージ lint</h1>
+    <p class="text-gray-500 text-sm mt-1">Conventional Commits 規約への準拠スコアを0〜100で評価</p>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+    <!-- Left: Input -->
+    <div class="space-y-4">
+      <!-- Presets -->
+      <div class="bg-white rounded-xl shadow-sm p-4">
+        <p class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">プリセット</p>
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="setPreset('good1')" class="px-3 py-2 text-xs bg-green-50 text-green-700 border border-green-200 rounded-lg hover:bg-green-100 transition text-left">
+            ✅ 良い例 1
+          </button>
+          <button onclick="setPreset('good2')" class="px-3 py-2 text-xs bg-green-50 text-green-700 border border-green-200 rounded-lg hover:bg-green-100 transition text-left">
+            ✅ 良い例 2（scope付）
+          </button>
+          <button onclick="setPreset('good3')" class="px-3 py-2 text-xs bg-green-50 text-green-700 border border-green-200 rounded-lg hover:bg-green-100 transition text-left">
+            ✅ 良い例 3（BREAKING）
+          </button>
+          <button onclick="setPreset('bad1')" class="px-3 py-2 text-xs bg-red-50 text-red-700 border border-red-200 rounded-lg hover:bg-red-100 transition text-left">
+            ❌ 悪い例 1（type無し）
+          </button>
+          <button onclick="setPreset('bad2')" class="px-3 py-2 text-xs bg-red-50 text-red-700 border border-red-200 rounded-lg hover:bg-red-100 transition text-left">
+            ❌ 悪い例 2（長すぎ）
+          </button>
+          <button onclick="setPreset('bad3')" class="px-3 py-2 text-xs bg-red-50 text-red-700 border border-red-200 rounded-lg hover:bg-red-100 transition text-left">
+            ❌ 悪い例 3（ピリオド）
+          </button>
+        </div>
+      </div>
+
+      <!-- Textarea -->
+      <div class="bg-white rounded-xl shadow-sm p-4">
+        <label for="commit-input" class="block text-sm font-semibold text-gray-700 mb-2">コミットメッセージ</label>
+        <textarea
+          id="commit-input"
+          rows="12"
+          class="w-full border border-gray-300 rounded-lg p-3 text-sm font-mono text-gray-800 focus:outline-none focus:ring-2 focus:ring-indigo-400 resize-y"
+          placeholder="feat(auth): add OAuth2 login support
+
+ユーザーがGoogleアカウントでログインできるように
+OAuth2認証フローを実装しました。
+
+Closes #123"
+          oninput="onInput()"
+          aria-label="コミットメッセージ入力"
+        ></textarea>
+        <p class="text-xs text-gray-400 mt-1">ヒント: headerのみ or body/footerも含めて入力できます</p>
+      </div>
+
+      <!-- History -->
+      <div class="bg-white rounded-xl shadow-sm p-4">
+        <div class="flex items-center justify-between mb-2">
+          <p class="text-xs font-semibold text-gray-500 uppercase tracking-wide">最近の履歴（最大10件）</p>
+          <button onclick="clearHistory()" class="text-xs text-gray-400 hover:text-red-500 transition">クリア</button>
+        </div>
+        <div id="history-list" class="space-y-1"></div>
+        <p id="history-empty" class="text-xs text-gray-400 text-center py-2">履歴なし</p>
+      </div>
+    </div>
+
+    <!-- Right: Results -->
+    <div class="space-y-4">
+      <!-- Score Gauge -->
+      <div class="bg-white rounded-xl shadow-sm p-5">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-base font-semibold text-gray-800">総合スコア</h2>
+          <span id="score-label" class="text-xs font-semibold px-2 py-1 rounded-full bg-gray-100 text-gray-500">—</span>
+        </div>
+        <div class="flex items-center gap-4 mb-3">
+          <div class="text-5xl font-black" id="score-num" style="color:#9ca3af">—</div>
+          <div class="flex-1">
+            <div class="w-full bg-gray-200 rounded-full h-4">
+              <div id="score-bar" class="h-4 rounded-full transition-all duration-500" style="width:0%;background:#9ca3af"></div>
+            </div>
+            <div class="flex justify-between text-xs text-gray-400 mt-1">
+              <span>0</span><span>50</span><span>100</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Parsed Structure -->
+        <div class="bg-gray-50 rounded-lg p-3 font-mono text-xs space-y-1" id="parsed-structure">
+          <p class="text-gray-400">解析結果がここに表示されます</p>
+        </div>
+      </div>
+
+      <!-- Check Items -->
+      <div class="bg-white rounded-xl shadow-sm p-5">
+        <h2 class="text-base font-semibold text-gray-800 mb-3">チェック項目</h2>
+        <div id="checks-list" class="space-y-2">
+          <p class="text-sm text-gray-400 text-center py-4">コミットメッセージを入力してください</p>
+        </div>
+      </div>
+
+      <!-- Tips -->
+      <div class="bg-indigo-50 rounded-xl p-4 border border-indigo-100">
+        <h2 class="text-sm font-semibold text-indigo-800 mb-2">Conventional Commits 形式</h2>
+        <div class="font-mono text-xs text-indigo-700 bg-white rounded-lg p-3 border border-indigo-100">
+          <div><span class="text-indigo-500">type</span><span class="text-gray-400">(</span><span class="text-green-600">scope</span><span class="text-gray-400">)</span>: <span class="text-gray-700">subject</span></div>
+          <div class="mt-1 text-gray-400">&lt;空行&gt;</div>
+          <div class="text-gray-500">body（任意・72字折り返し）</div>
+          <div class="mt-1 text-gray-400">&lt;空行&gt;</div>
+          <div class="text-gray-500">footer（任意）</div>
+        </div>
+        <div class="mt-3 grid grid-cols-3 gap-1">
+          <div class="col-span-3 text-xs font-semibold text-indigo-700 mb-1">有効な type 一覧</div>
+          <span class="text-xs bg-white text-indigo-600 px-2 py-0.5 rounded border border-indigo-100 font-mono">feat</span>
+          <span class="text-xs bg-white text-indigo-600 px-2 py-0.5 rounded border border-indigo-100 font-mono">fix</span>
+          <span class="text-xs bg-white text-indigo-600 px-2 py-0.5 rounded border border-indigo-100 font-mono">docs</span>
+          <span class="text-xs bg-white text-indigo-600 px-2 py-0.5 rounded border border-indigo-100 font-mono">style</span>
+          <span class="text-xs bg-white text-indigo-600 px-2 py-0.5 rounded border border-indigo-100 font-mono">refactor</span>
+          <span class="text-xs bg-white text-indigo-600 px-2 py-0.5 rounded border border-indigo-100 font-mono">test</span>
+          <span class="text-xs bg-white text-indigo-600 px-2 py-0.5 rounded border border-indigo-100 font-mono">chore</span>
+          <span class="text-xs bg-white text-indigo-600 px-2 py-0.5 rounded border border-indigo-100 font-mono">build</span>
+          <span class="text-xs bg-white text-indigo-600 px-2 py-0.5 rounded border border-indigo-100 font-mono">ci</span>
+          <span class="text-xs bg-white text-indigo-600 px-2 py-0.5 rounded border border-indigo-100 font-mono">perf</span>
+          <span class="text-xs bg-white text-indigo-600 px-2 py-0.5 rounded border border-indigo-100 font-mono">revert</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const LS_KEY = 'commit_lint_v1';
+const VALID_TYPES = ['feat','fix','docs','style','refactor','test','chore','build','ci','perf','revert'];
+
+const PRESETS = {
+  good1: 'feat: add user authentication feature\n\nImplement JWT-based authentication with refresh tokens.\nUsers can now log in with email and password.\n\nCloses #42',
+  good2: 'fix(auth): resolve token expiry edge case\n\nWhen a token expires exactly at midnight, the refresh\nflow was incorrectly rejecting valid sessions.',
+  good3: 'feat(api)!: redesign response format\n\nChange all API responses to use camelCase keys\ninstead of snake_case for consistency.\n\nBREAKING CHANGE: response field names have changed.\nMigration guide: docs/migration-v2.md\nCloses #100',
+  bad1: 'fixed the login bug',
+  bad2: 'feat: add a comprehensive new dashboard page with multiple widgets including analytics charts and user activity logs that shows all the data',
+  bad3: 'docs: update README.md.',
+};
+
+let history = [];
+
+function loadHistory() {
+  try { history = JSON.parse(localStorage.getItem(LS_KEY)) || []; } catch { history = []; }
+}
+
+function saveHistory(msg, score) {
+  loadHistory();
+  const item = { msg: msg.slice(0, 80), score, ts: Date.now() };
+  history = [item, ...history.filter(h => h.msg !== item.msg)].slice(0, 10);
+  localStorage.setItem(LS_KEY, JSON.stringify(history));
+  renderHistory();
+}
+
+function renderHistory() {
+  const list = document.getElementById('history-list');
+  const empty = document.getElementById('history-empty');
+  list.innerHTML = '';
+  if (!history.length) { empty.classList.remove('hidden'); return; }
+  empty.classList.add('hidden');
+  history.forEach(item => {
+    const btn = document.createElement('button');
+    btn.className = 'w-full text-left px-3 py-2 rounded-lg hover:bg-gray-50 transition flex items-center gap-2 group';
+    btn.onclick = () => {
+      document.getElementById('commit-input').value = item.msg;
+      onInput();
+    };
+    const scoreEl = document.createElement('span');
+    scoreEl.className = 'text-xs font-bold w-8 flex-shrink-0 ' + scoreColor(item.score);
+    scoreEl.textContent = item.score;
+    const msgEl = document.createElement('span');
+    msgEl.className = 'text-xs text-gray-600 truncate flex-1';
+    msgEl.textContent = item.msg; // textContent: XSS safe
+    btn.appendChild(scoreEl);
+    btn.appendChild(msgEl);
+    list.appendChild(btn);
+  });
+}
+
+function clearHistory() {
+  history = [];
+  localStorage.removeItem(LS_KEY);
+  renderHistory();
+}
+
+function setPreset(key) {
+  document.getElementById('commit-input').value = PRESETS[key];
+  onInput();
+}
+
+function parseCommit(raw) {
+  const lines = raw.split('\n');
+  const header = lines[0] || '';
+  const bodyLines = lines.slice(2);
+  const footerLines = [];
+  const bodyOnlyLines = [];
+
+  let inFooter = false;
+  bodyLines.forEach(l => {
+    if (/^(BREAKING CHANGE|Closes|Fixes|Refs|Co-authored|Reviewed|Signed-off)/i.test(l)) inFooter = true;
+    if (inFooter) footerLines.push(l);
+    else bodyOnlyLines.push(l);
+  });
+
+  // Parse header
+  const headerMatch = header.match(/^([a-zA-Z]+)(\([^)]*\))?(!)?:\s*(.+)?/);
+  const type = headerMatch ? headerMatch[1].toLowerCase() : null;
+  const scopeRaw = headerMatch ? (headerMatch[2] || null) : null;
+  const scope = scopeRaw ? scopeRaw.slice(1, -1) : null;
+  const breaking = !!(headerMatch && headerMatch[3]);
+  const subject = headerMatch ? (headerMatch[4] || '').trim() : header.trim();
+  const body = bodyOnlyLines.join('\n').trim();
+  const footer = footerLines.join('\n').trim();
+
+  return { raw, header, type, scope, breaking, subject, body, footer, lines };
+}
+
+function lintCommit(parsed) {
+  const checks = [];
+  let score = 0;
+
+  // 1. type exists (25pts)
+  const typeExists = !!parsed.type;
+  if (typeExists) {
+    // 2. type valid (20pts)
+    const typeValid = VALID_TYPES.includes(parsed.type);
+    if (typeValid) {
+      score += 25;
+      checks.push({ pass: true, label: 'type が有効', detail: parsed.type, points: 25 });
+    } else {
+      score += 10;
+      checks.push({ pass: false, label: 'type が無効', detail: '"' + parsed.type + '" は未定義のtype。feat/fix/docs等を使用してください', points: 10 });
+    }
+  } else {
+    checks.push({ pass: false, label: 'type が存在しない', detail: 'コミットメッセージはtype:で始める必要があります（例: feat: ...）', points: 0 });
+  }
+
+  // 3. subject length (15pts)
+  const subjectLen = parsed.subject.length;
+  if (!parsed.subject) {
+    checks.push({ pass: false, label: 'subject が空', detail: 'type: の後にsubjectを記述してください', points: 0 });
+  } else if (subjectLen <= 50) {
+    score += 20;
+    checks.push({ pass: true, label: 'subject 50字以内', detail: subjectLen + '字（推奨50字以内）', points: 20 });
+  } else if (subjectLen <= 72) {
+    score += 10;
+    checks.push({ pass: null, label: 'subject やや長め', detail: subjectLen + '字（推奨50字以内・72字まで許容）', points: 10 });
+  } else {
+    checks.push({ pass: false, label: 'subject が長すぎる', detail: subjectLen + '字（72字以内に要圧縮）', points: 0 });
+  }
+
+  // 4. No trailing period (10pts)
+  if (parsed.subject && parsed.subject.endsWith('.')) {
+    checks.push({ pass: false, label: 'subject末尾にピリオドあり', detail: 'subject末尾のピリオドを削除してください', points: 0 });
+  } else if (parsed.subject) {
+    score += 10;
+    checks.push({ pass: true, label: 'subject末尾ピリオドなし', detail: '良好', points: 10 });
+  }
+
+  // 5. Subject not capitalized at start for EN convention or empty (5pts)
+  if (parsed.subject) {
+    const firstChar = parsed.subject[0];
+    if (/[A-Z]/.test(firstChar)) {
+      checks.push({ pass: null, label: 'subject先頭が大文字', detail: '小文字推奨（Conventional Commits公式は小文字推奨）', points: 5 });
+    } else {
+      score += 5;
+      checks.push({ pass: true, label: 'subject先頭が小文字', detail: '良好', points: 5 });
+    }
+  }
+
+  // 6. Body quality (15pts)
+  if (!parsed.body) {
+    checks.push({ pass: null, label: 'body なし', detail: 'bodyは任意ですが変更の背景・理由を記述すると品質が上がります', points: 0 });
+  } else {
+    // Check line length
+    const longLines = parsed.body.split('\n').filter(l => l.length > 72);
+    if (longLines.length === 0) {
+      score += 15;
+      checks.push({ pass: true, label: 'body 72字折り返し', detail: 'bodyの各行が72字以内に収まっています', points: 15 });
+    } else {
+      score += 5;
+      checks.push({ pass: false, label: 'bodyの行が長い', detail: longLines.length + '行が72字超（折り返し推奨）', points: 5 });
+    }
+  }
+
+  // 7. Footer (10pts)
+  if (parsed.footer) {
+    const hasBreaking = /BREAKING CHANGE/i.test(parsed.footer);
+    const hasCloses = /Closes?\s+#\d+|Fixes?\s+#\d+|Refs?\s+#\d+/i.test(parsed.footer);
+    if (hasBreaking || hasCloses) {
+      score += 15;
+      checks.push({ pass: true, label: 'footer 形式が正しい', detail: (hasBreaking ? 'BREAKING CHANGE記述あり ' : '') + (hasCloses ? 'Issue参照あり' : ''), points: 15 });
+    } else {
+      score += 5;
+      checks.push({ pass: null, label: 'footer 形式を確認', detail: 'BREAKING CHANGE / Closes #xxx の形式が推奨されます', points: 5 });
+    }
+  }
+
+  // 8. Breaking change consistency (5pts)
+  if (parsed.breaking) {
+    const hasBreakingFooter = /BREAKING CHANGE/i.test(parsed.footer);
+    if (hasBreakingFooter) {
+      score += 5;
+      checks.push({ pass: true, label: 'BREAKING CHANGE 一貫性', detail: 'header "!" とfooterのBREAKING CHANGEが揃っています', points: 5 });
+    } else {
+      checks.push({ pass: null, label: 'BREAKING CHANGE 一貫性', detail: 'header に "!" があるときはfooterにも BREAKING CHANGE: 説明を記述推奨', points: 0 });
+    }
+  }
+
+  score = Math.min(100, Math.max(0, score));
+  return { score, checks };
+}
+
+function scoreColor(s) {
+  if (s >= 80) return 'text-green-600';
+  if (s >= 60) return 'text-yellow-600';
+  if (s >= 40) return 'text-orange-500';
+  return 'text-red-600';
+}
+
+function scoreLabel(s) {
+  if (s >= 90) return { text: 'Excellent', cls: 'bg-green-100 text-green-700' };
+  if (s >= 75) return { text: 'Good', cls: 'bg-green-100 text-green-700' };
+  if (s >= 55) return { text: 'Fair', cls: 'bg-yellow-100 text-yellow-700' };
+  if (s >= 35) return { text: 'Poor', cls: 'bg-orange-100 text-orange-700' };
+  return { text: 'Bad', cls: 'bg-red-100 text-red-700' };
+}
+
+function barColor(s) {
+  if (s >= 80) return '#22c55e';
+  if (s >= 60) return '#eab308';
+  if (s >= 40) return '#f97316';
+  return '#ef4444';
+}
+
+function renderParsed(parsed) {
+  const el = document.getElementById('parsed-structure');
+  el.innerHTML = '';
+
+  const addRow = (label, value, colorClass) => {
+    const row = document.createElement('div');
+    row.className = 'flex gap-2';
+    const lbl = document.createElement('span');
+    lbl.className = 'text-gray-400 w-16 flex-shrink-0';
+    lbl.textContent = label + ':';
+    const val = document.createElement('span');
+    val.className = colorClass || 'text-gray-700';
+    val.textContent = value; // textContent: XSS safe
+    row.appendChild(lbl);
+    row.appendChild(val);
+    el.appendChild(row);
+  };
+
+  addRow('type', parsed.type || '（未設定）', parsed.type ? 'text-indigo-600 font-semibold' : 'text-red-400');
+  addRow('scope', parsed.scope || '（省略可）', parsed.scope ? 'text-green-600' : 'text-gray-400');
+  addRow('!', parsed.breaking ? 'あり (BREAKING)' : 'なし', parsed.breaking ? 'text-orange-600 font-semibold' : 'text-gray-400');
+  addRow('subject', parsed.subject || '（空）', parsed.subject ? 'text-gray-700' : 'text-red-400');
+  addRow('body', parsed.body ? parsed.body.slice(0, 50) + (parsed.body.length > 50 ? '...' : '') : '（なし）', parsed.body ? 'text-gray-600' : 'text-gray-400');
+  addRow('footer', parsed.footer ? parsed.footer.slice(0, 50) + (parsed.footer.length > 50 ? '...' : '') : '（なし）', parsed.footer ? 'text-blue-600' : 'text-gray-400');
+}
+
+function renderChecks(checks) {
+  const list = document.getElementById('checks-list');
+  list.innerHTML = '';
+  checks.forEach(check => {
+    const row = document.createElement('div');
+    const passClass = check.pass === true ? 'border-green-200 bg-green-50' : check.pass === null ? 'border-yellow-200 bg-yellow-50' : 'border-red-200 bg-red-50';
+    row.className = 'flex gap-3 p-3 rounded-lg border ' + passClass;
+
+    const icon = document.createElement('span');
+    icon.className = 'text-base flex-shrink-0 mt-0.5';
+    icon.textContent = check.pass === true ? '✅' : check.pass === null ? '⚠️' : '❌';
+    icon.setAttribute('aria-hidden', 'true');
+
+    const content = document.createElement('div');
+    content.className = 'flex-1 min-w-0';
+
+    const labelRow = document.createElement('div');
+    labelRow.className = 'flex items-center justify-between';
+
+    const lbl = document.createElement('p');
+    lbl.className = 'text-sm font-semibold ' + (check.pass === true ? 'text-green-800' : check.pass === null ? 'text-yellow-800' : 'text-red-800');
+    lbl.textContent = check.label; // textContent: XSS safe
+
+    const pts = document.createElement('span');
+    pts.className = 'text-xs text-gray-400';
+    pts.textContent = '+' + check.points + 'pt';
+
+    labelRow.appendChild(lbl);
+    labelRow.appendChild(pts);
+
+    const detail = document.createElement('p');
+    detail.className = 'text-xs mt-0.5 ' + (check.pass === true ? 'text-green-600' : check.pass === null ? 'text-yellow-600' : 'text-red-600');
+    detail.textContent = check.detail; // textContent: XSS safe
+
+    content.appendChild(labelRow);
+    content.appendChild(detail);
+    row.appendChild(icon);
+    row.appendChild(content);
+    list.appendChild(row);
+  });
+}
+
+function onInput() {
+  const raw = document.getElementById('commit-input').value;
+  if (!raw.trim()) {
+    document.getElementById('score-num').textContent = '—';
+    document.getElementById('score-num').style.color = '#9ca3af';
+    document.getElementById('score-bar').style.width = '0%';
+    document.getElementById('score-bar').style.background = '#9ca3af';
+    document.getElementById('score-label').textContent = '—';
+    document.getElementById('score-label').className = 'text-xs font-semibold px-2 py-1 rounded-full bg-gray-100 text-gray-500';
+    document.getElementById('parsed-structure').innerHTML = '<p class="text-gray-400">解析結果がここに表示されます</p>';
+    document.getElementById('checks-list').innerHTML = '<p class="text-sm text-gray-400 text-center py-4">コミットメッセージを入力してください</p>';
+    return;
+  }
+
+  const parsed = parseCommit(raw);
+  const { score, checks } = lintCommit(parsed);
+  const lbl = scoreLabel(score);
+
+  document.getElementById('score-num').textContent = score;
+  document.getElementById('score-num').style.color = barColor(score);
+  document.getElementById('score-bar').style.width = score + '%';
+  document.getElementById('score-bar').style.background = barColor(score);
+  document.getElementById('score-label').textContent = lbl.text;
+  document.getElementById('score-label').className = 'text-xs font-semibold px-2 py-1 rounded-full ' + lbl.cls;
+
+  renderParsed(parsed);
+  renderChecks(checks);
+
+  // Save to history
+  saveHistory(raw.split('\n')[0], score);
+}
+
+// Init
+loadHistory();
+renderHistory();
+</script>
+</body>
+</html>
